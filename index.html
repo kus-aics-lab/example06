@@ -1,0 +1,741 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>선형 회귀 — Gradient Descent 시각화</title>
+  <style>
+    :root {
+      --blue:   #1565C0;
+      --blue2:  #42A5F5;
+      --red:    #E53935;
+      --green:  #43A047;
+      --orange: #FB8C00;
+      --purple: #7B1FA2;
+      --gray:   #757575;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', 'Malgun Gothic', Arial, sans-serif;
+      background: #eceff1;
+      min-height: 100vh;
+    }
+
+    /* ── Header ── */
+    header {
+      background: linear-gradient(135deg, var(--blue), var(--blue2));
+      color: #fff;
+      padding: 18px 28px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.25);
+    }
+    header h1 { font-size: 1.55em; }
+    header p  { font-size: .88em; opacity: .88; margin-top: 5px; }
+
+    /* ── Layout ── */
+    #app {
+      max-width: 1080px;
+      margin: 22px auto;
+      padding: 0 14px;
+      display: flex;
+      gap: 18px;
+      align-items: flex-start;
+    }
+
+    /* ── Card ── */
+    .card {
+      background: #fff;
+      border-radius: 12px;
+      box-shadow: 0 1px 8px rgba(0,0,0,.10);
+      padding: 16px;
+    }
+    .section-title {
+      font-size: .75em;
+      text-transform: uppercase;
+      letter-spacing: .8px;
+      color: #aaa;
+      margin-bottom: 10px;
+      padding-bottom: 7px;
+      border-bottom: 1px solid #f0f0f0;
+    }
+
+    /* ── Canvas area ── */
+    #canvas-wrap { flex: 1; min-width: 0; }
+    #main-canvas {
+      display: block;
+      border: 1px solid #e4e4e4;
+      border-radius: 6px;
+      cursor: crosshair;
+      width: 100%;
+    }
+    .hint {
+      text-align: center;
+      font-size: .78em;
+      color: #999;
+      margin-top: 7px;
+    }
+    #warning {
+      display: none;
+      background: #fff3e0;
+      border: 1px solid #ffb74d;
+      border-radius: 6px;
+      padding: 7px 12px;
+      font-size: .8em;
+      color: #e65100;
+      margin-top: 8px;
+    }
+
+    /* ── Sidebar ── */
+    #sidebar {
+      width: 248px;
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    /* ── Stats ── */
+    .stat-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 5px 0;
+      border-bottom: 1px solid #f5f5f5;
+    }
+    .stat-row:last-child { border-bottom: none; }
+    .stat-label { color: #888; font-size: .83em; }
+    .stat-val {
+      font-family: 'Courier New', monospace;
+      font-weight: 700;
+      font-size: .9em;
+      color: var(--blue);
+    }
+    .stat-val.cost  { color: var(--orange); }
+    .stat-val.line  { color: var(--red); font-size: .8em; }
+
+    /* ── Sliders ── */
+    .slider-group { margin-bottom: 11px; }
+    .slider-header {
+      display: flex;
+      justify-content: space-between;
+      font-size: .82em;
+      margin-bottom: 4px;
+      color: #555;
+    }
+    .slider-header strong { color: var(--blue); }
+    input[type=range] {
+      -webkit-appearance: none;
+      width: 100%; height: 5px;
+      border-radius: 3px;
+      background: #ddd;
+      outline: none;
+    }
+    input[type=range]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 16px; height: 16px;
+      border-radius: 50%;
+      background: var(--blue);
+      cursor: pointer;
+    }
+
+    /* ── Buttons ── */
+    .btn-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 7px;
+    }
+    .btn {
+      display: block;
+      padding: 9px 6px;
+      border: none;
+      border-radius: 8px;
+      font-size: .81em;
+      font-weight: 700;
+      cursor: pointer;
+      color: #fff;
+      text-align: center;
+      transition: opacity .15s, transform .1s;
+      letter-spacing: .2px;
+    }
+    .btn:hover   { opacity: .86; }
+    .btn:active  { transform: scale(.96); }
+    .btn.disabled { opacity: .4; cursor: not-allowed; }
+    .btn-run     { background: var(--green); }
+    .btn-pause   { background: var(--orange); }
+    .btn-step    { background: var(--blue); }
+    .btn-reset   { background: var(--gray); }
+    .btn-sample  { background: #00897B; }
+    .btn-optimal { background: var(--purple); }
+    .btn-clear   { background: var(--red); }
+    .span2       { grid-column: 1 / -1; }
+
+    /* ── Cost history ── */
+    #cost-canvas { display: block; width: 100%; border-radius: 4px; }
+
+    /* ── Formula section ── */
+    #formula-section {
+      max-width: 1080px;
+      margin: 0 auto 28px;
+      padding: 0 14px;
+    }
+    .formula-card h3 {
+      color: var(--blue);
+      font-size: 1em;
+      margin-bottom: 14px;
+    }
+    .formula-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 12px;
+    }
+    .fbox {
+      background: #f5f7ff;
+      border-left: 3px solid var(--blue2);
+      padding: 10px 14px;
+      border-radius: 0 8px 8px 0;
+    }
+    .fbox .fname {
+      font-size: .75em;
+      color: #888;
+      margin-bottom: 6px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: .5px;
+    }
+    .fbox .fmath {
+      font-family: 'Courier New', monospace;
+      font-size: .88em;
+      color: #222;
+      line-height: 1.75;
+    }
+    .note {
+      margin-top: 12px;
+      font-size: .78em;
+      color: #888;
+      line-height: 1.6;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>선형 회귀 (Linear Regression) — Gradient Descent 시각화</h1>
+  <p>캔버스를 클릭해 데이터 포인트를 추가하고, Gradient Descent로 회귀직선이 수렴하는 과정을 관찰하세요.</p>
+</header>
+
+<div id="app">
+  <!-- ── Main Canvas ── -->
+  <div class="card" id="canvas-wrap">
+    <canvas id="main-canvas" width="600" height="460"></canvas>
+    <p class="hint">🖱 왼쪽 클릭: 점 추가 &nbsp;|&nbsp; 우클릭: 마지막 점 제거</p>
+    <div id="warning">⚠️ 비용함수가 발산 중입니다. 학습률(α)을 줄여보세요.</div>
+  </div>
+
+  <!-- ── Sidebar ── -->
+  <div id="sidebar">
+
+    <!-- Status -->
+    <div class="card">
+      <div class="section-title">현재 상태</div>
+      <div class="stat-row"><span class="stat-label">반복 횟수</span>    <span class="stat-val" id="s-iter">0</span></div>
+      <div class="stat-row"><span class="stat-label">기울기 p</span>     <span class="stat-val" id="s-p">0.0000</span></div>
+      <div class="stat-row"><span class="stat-label">절편 q</span>       <span class="stat-val" id="s-q">0.0000</span></div>
+      <div class="stat-row"><span class="stat-label">비용 J(p,q)</span>  <span class="stat-val cost" id="s-cost">0.0000</span></div>
+      <div class="stat-row"><span class="stat-label">회귀직선</span>     <span class="stat-val line" id="s-line">y = 0x + 0</span></div>
+      <div class="stat-row"><span class="stat-label">데이터 수 n</span>  <span class="stat-val" id="s-n">0</span></div>
+    </div>
+
+    <!-- Sliders -->
+    <div class="card">
+      <div class="section-title">학습 파라미터</div>
+      <div class="slider-group">
+        <div class="slider-header">
+          <span>학습률 α</span>
+          <strong id="alpha-disp">0.0100</strong>
+        </div>
+        <input type="range" id="sl-alpha" min="-4" max="-0.5" step="0.05" value="-2">
+      </div>
+      <div class="slider-group">
+        <div class="slider-header">
+          <span>속도 (스텝/프레임)</span>
+          <strong id="speed-disp">1</strong>
+        </div>
+        <input type="range" id="sl-speed" min="1" max="100" step="1" value="1">
+      </div>
+    </div>
+
+    <!-- Buttons -->
+    <div class="card">
+      <div class="section-title">제어</div>
+      <div class="btn-grid">
+        <button class="btn btn-run span2" id="btn-run">▶ 실행</button>
+        <button class="btn btn-step"    id="btn-step">⏭ 1 스텝</button>
+        <button class="btn btn-reset"   id="btn-reset">↺ 파라미터 초기화</button>
+        <button class="btn btn-sample"  id="btn-sample">⊕ 샘플 데이터</button>
+        <button class="btn btn-optimal" id="btn-optimal">★ 최적해 표시</button>
+        <button class="btn btn-clear span2" id="btn-clear">✕ 전체 초기화</button>
+      </div>
+    </div>
+
+    <!-- Cost history chart -->
+    <div class="card">
+      <div class="section-title">비용 함수 J 변화</div>
+      <canvas id="cost-canvas" width="216" height="120"></canvas>
+    </div>
+
+  </div><!-- /sidebar -->
+</div><!-- /app -->
+
+<!-- ── Formula section ── -->
+<div id="formula-section">
+  <div class="card formula-card">
+    <h3>📐 수식 정리</h3>
+    <div class="formula-grid">
+      <div class="fbox">
+        <div class="fname">회귀 모델</div>
+        <div class="fmath">ŷ = p·x + q</div>
+      </div>
+      <div class="fbox">
+        <div class="fname">비용 함수 (Cost Function)</div>
+        <div class="fmath">J(p,q) = ½ · Σ(yₖ − pxₖ − q)²</div>
+      </div>
+      <div class="fbox">
+        <div class="fname">편미분 (Gradient)</div>
+        <div class="fmath">
+          ∂J/∂p = −Σ xₖ(yₖ − pxₖ − q)<br>
+          ∂J/∂q = −Σ (yₖ − pxₖ − q)
+        </div>
+      </div>
+      <div class="fbox">
+        <div class="fname">파라미터 업데이트</div>
+        <div class="fmath">
+          p ← p − α · (1/n) · ∂J/∂p<br>
+          q ← q − α · (1/n) · ∂J/∂q
+        </div>
+      </div>
+    </div>
+    <p class="note">
+      * 구현 시 gradient를 데이터 수 n으로 나누어(평균화) 학습률이 데이터 수에 무관하게 동작하도록 합니다.<br>
+      * <span style="color:var(--red)">빨간 실선</span>: Gradient Descent 현재 직선 &nbsp;|&nbsp;
+        <span style="color:var(--purple)">보라 점선</span>: 정규방정식(Normal Equations)에 의한 최적해 &nbsp;|&nbsp;
+        <span style="color:var(--orange)">주황 점선</span>: 잔차(residual)
+    </p>
+  </div>
+</div>
+
+<script>
+// ══════════════════════════════════════════════════════
+//  Constants & State
+// ══════════════════════════════════════════════════════
+const canvas     = document.getElementById('main-canvas');
+const ctx        = canvas.getContext('2d');
+const costCanvas = document.getElementById('cost-canvas');
+const cctx       = costCanvas.getContext('2d');
+
+const W  = canvas.width;   // 600
+const H  = canvas.height;  // 460
+const CX = W / 2;          // 300  (origin in canvas coords)
+const CY = H / 2;          // 230
+const SC = 40;             // pixels per math unit
+
+let points      = [];   // {x, y} in math coords
+let p           = 0;    // slope
+let q           = 0;    // intercept
+let alpha       = 0.01; // learning rate
+let spf         = 1;    // steps per frame
+let iteration   = 0;
+let running     = false;
+let animId      = null;
+let costHistory = [];
+let prevCost    = null;
+let showOpt     = false;
+let pOpt        = 0, qOpt = 0;
+
+// ══════════════════════════════════════════════════════
+//  Coordinate Helpers
+// ══════════════════════════════════════════════════════
+const toX  = mx => CX + mx * SC;
+const toY  = my => CY - my * SC;
+const frX  = cx => (cx - CX) / SC;
+const frY  = cy => (CY - cy) / SC;
+
+function mouseMath(e) {
+  const r = canvas.getBoundingClientRect();
+  const sx = canvas.width  / r.width;
+  const sy = canvas.height / r.height;
+  return { x: frX((e.clientX - r.left) * sx),
+           y: frY((e.clientY - r.top)  * sy) };
+}
+
+// ══════════════════════════════════════════════════════
+//  Math
+// ══════════════════════════════════════════════════════
+function computeCost() {
+  let J = 0;
+  for (const {x, y} of points) {
+    const r = y - p * x - q;
+    J += 0.5 * r * r;
+  }
+  return J;
+}
+
+function gradientStep() {
+  const n = points.length;
+  if (n < 2) return;
+  let dp = 0, dq = 0;
+  for (const {x, y} of points) {
+    const r = y - p * x - q;
+    dp += -x * r;
+    dq += -r;
+  }
+  // Divide by n for scale-invariant learning rate
+  p -= alpha * dp / n;
+  q -= alpha * dq / n;
+  iteration++;
+
+  const J = computeCost();
+  costHistory.push(J);
+  if (costHistory.length > 300) costHistory.shift();
+
+  const warn = document.getElementById('warning');
+  if (prevCost !== null && J > prevCost * 2 && J > 1) {
+    warn.style.display = 'block';
+  } else {
+    warn.style.display = 'none';
+  }
+  prevCost = J;
+}
+
+function computeOptimal() {
+  const n = points.length;
+  if (n < 2) return;
+  let sx = 0, sy = 0, sxx = 0, sxy = 0;
+  for (const {x, y} of points) {
+    sx += x; sy += y; sxx += x * x; sxy += x * y;
+  }
+  const D = n * sxx - sx * sx;
+  if (Math.abs(D) < 1e-10) {
+    pOpt = 0; qOpt = sy / n;
+  } else {
+    pOpt = (n * sxy - sx * sy) / D;
+    qOpt = (sy - pOpt * sx) / n;
+  }
+}
+
+// ══════════════════════════════════════════════════════
+//  Drawing — Main Canvas
+// ══════════════════════════════════════════════════════
+function drawGrid() {
+  ctx.strokeStyle = '#ebebeb';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let x = Math.floor(frX(0)); x <= Math.ceil(frX(W)); x++) {
+    ctx.moveTo(toX(x), 0); ctx.lineTo(toX(x), H);
+  }
+  for (let y = Math.floor(frY(H)); y <= Math.ceil(frY(0)); y++) {
+    ctx.moveTo(0, toY(y)); ctx.lineTo(W, toY(y));
+  }
+  ctx.stroke();
+}
+
+function drawAxes() {
+  ctx.save();
+  ctx.strokeStyle = '#bbb';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(0, CY); ctx.lineTo(W, CY);   // x-axis
+  ctx.moveTo(CX, 0); ctx.lineTo(CX, H);   // y-axis
+  ctx.stroke();
+
+  // Tick labels
+  ctx.fillStyle = '#bbb';
+  ctx.font = '10px monospace';
+  const xMin = Math.floor(frX(0)), xMax = Math.ceil(frX(W));
+  const yMin = Math.floor(frY(H)), yMax = Math.ceil(frY(0));
+  ctx.textAlign = 'center';
+  for (let x = xMin; x <= xMax; x++) {
+    if (x === 0) continue;
+    ctx.fillText(x, toX(x), CY + 13);
+  }
+  ctx.textAlign = 'right';
+  for (let y = yMin; y <= yMax; y++) {
+    if (y === 0) continue;
+    ctx.fillText(y, CX - 5, toY(y) + 4);
+  }
+  // Axis names
+  ctx.textAlign = 'left';
+  ctx.fillText('x', W - 10, CY - 6);
+  ctx.textAlign = 'right';
+  ctx.fillText('y', CX - 5, 12);
+  ctx.restore();
+}
+
+function drawMathLine(lp, lq, color, width, dash) {
+  const x1 = frX(0), x2 = frX(W);
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  if (dash) ctx.setLineDash(dash);
+  ctx.beginPath();
+  ctx.moveTo(toX(x1), toY(lp * x1 + lq));
+  ctx.lineTo(toX(x2), toY(lp * x2 + lq));
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawResiduals() {
+  ctx.save();
+  ctx.strokeStyle = 'rgba(251,140,0,.55)';
+  ctx.lineWidth = 1.5;
+  ctx.setLineDash([4, 4]);
+  for (const {x, y} of points) {
+    const yHat = p * x + q;
+    ctx.beginPath();
+    ctx.moveTo(toX(x), toY(y));
+    ctx.lineTo(toX(x), toY(yHat));
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawPoints() {
+  for (const {x, y} of points) {
+    ctx.beginPath();
+    ctx.arc(toX(x), toY(y), 6, 0, Math.PI * 2);
+    ctx.fillStyle = '#1E88E5';
+    ctx.fill();
+    ctx.strokeStyle = '#0D47A1';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  }
+}
+
+function drawLegend() {
+  if (points.length < 2) return;
+  ctx.save();
+  ctx.font = '12px sans-serif';
+  const lx = 14, ly = 16, lw = 22;
+
+  // GD line
+  ctx.strokeStyle = '#E53935'; ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(lx + lw, ly); ctx.stroke();
+  ctx.fillStyle = '#333';
+  ctx.textAlign = 'left';
+  const sign = q >= 0 ? '+' : '−';
+  ctx.fillText(`y = ${p.toFixed(3)}x ${sign} ${Math.abs(q).toFixed(3)}  (GD)`, lx + lw + 6, ly + 4);
+
+  // Optimal line
+  if (showOpt) {
+    ctx.strokeStyle = 'rgba(123,31,162,.7)'; ctx.lineWidth = 2;
+    ctx.setLineDash([6, 4]);
+    ctx.beginPath(); ctx.moveTo(lx, ly + 18); ctx.lineTo(lx + lw, ly + 18); ctx.stroke();
+    ctx.setLineDash([]);
+    const s2 = qOpt >= 0 ? '+' : '−';
+    ctx.fillText(`y = ${pOpt.toFixed(3)}x ${s2} ${Math.abs(qOpt).toFixed(3)}  (최적)`, lx + lw + 6, ly + 22);
+  }
+  ctx.restore();
+}
+
+function render() {
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = '#fefefe';
+  ctx.fillRect(0, 0, W, H);
+
+  drawGrid();
+  drawAxes();
+
+  if (points.length >= 2) {
+    drawResiduals();
+    if (showOpt) drawMathLine(pOpt, qOpt, 'rgba(123,31,162,.6)', 2, [7, 5]);
+    drawMathLine(p, q, '#E53935', 2.5, null);
+  }
+
+  drawPoints();
+  drawLegend();
+  updateUI();
+  drawCostChart();
+}
+
+// ══════════════════════════════════════════════════════
+//  Drawing — Cost History Chart
+// ══════════════════════════════════════════════════════
+function drawCostChart() {
+  const cw = costCanvas.width, ch = costCanvas.height;
+  cctx.clearRect(0, 0, cw, ch);
+  cctx.fillStyle = '#f9f9f9';
+  cctx.fillRect(0, 0, cw, ch);
+
+  if (costHistory.length < 2) {
+    cctx.fillStyle = '#ccc';
+    cctx.font = '10px sans-serif';
+    cctx.textAlign = 'center';
+    cctx.fillText('실행 후 표시됩니다', cw / 2, ch / 2);
+    return;
+  }
+
+  const maxJ = Math.max(...costHistory);
+  const minJ = Math.min(...costHistory);
+  const rng  = maxJ - minJ || 1;
+  const pad  = { t: 8, r: 6, b: 18, l: 38 };
+  const pw   = cw - pad.l - pad.r;
+  const ph   = ch - pad.t - pad.b;
+
+  // Horizontal grid + labels
+  cctx.strokeStyle = '#ececec'; cctx.lineWidth = 1;
+  cctx.font = '8px monospace'; cctx.fillStyle = '#aaa'; cctx.textAlign = 'right';
+  for (let i = 0; i <= 3; i++) {
+    const gy  = pad.t + ph * i / 3;
+    const val = maxJ - rng * i / 3;
+    cctx.beginPath(); cctx.moveTo(pad.l, gy); cctx.lineTo(pad.l + pw, gy); cctx.stroke();
+    cctx.fillText(val.toFixed(1), pad.l - 3, gy + 3);
+  }
+
+  // Cost curve
+  cctx.strokeStyle = '#FB8C00'; cctx.lineWidth = 1.8;
+  cctx.beginPath();
+  costHistory.forEach((J, i) => {
+    const cx = pad.l + pw * i / (costHistory.length - 1);
+    const cy = pad.t + ph * (1 - (J - minJ) / rng);
+    i === 0 ? cctx.moveTo(cx, cy) : cctx.lineTo(cx, cy);
+  });
+  cctx.stroke();
+
+  // X label
+  cctx.fillStyle = '#aaa'; cctx.font = '8px sans-serif';
+  cctx.textAlign = 'center';
+  cctx.fillText('반복 횟수 →', pad.l + pw / 2, ch - 3);
+}
+
+// ══════════════════════════════════════════════════════
+//  UI Update
+// ══════════════════════════════════════════════════════
+function fmtNum(v, d=4) { return v.toFixed(d); }
+function lineStr() {
+  const s = q >= 0 ? '+ ' : '− ';
+  return `y = ${fmtNum(p,3)}x ${s}${fmtNum(Math.abs(q),3)}`;
+}
+
+function updateUI() {
+  document.getElementById('s-iter').textContent = iteration;
+  document.getElementById('s-p').textContent    = fmtNum(p);
+  document.getElementById('s-q').textContent    = fmtNum(q);
+  document.getElementById('s-cost').textContent = fmtNum(computeCost());
+  document.getElementById('s-n').textContent    = points.length;
+  document.getElementById('s-line').textContent = lineStr();
+}
+
+// ══════════════════════════════════════════════════════
+//  Animation Loop
+// ══════════════════════════════════════════════════════
+function animate() {
+  for (let i = 0; i < spf; i++) gradientStep();
+  render();
+  if (running) animId = requestAnimationFrame(animate);
+}
+
+function startRun() {
+  if (points.length < 2) { alert('점을 2개 이상 찍어주세요!'); return; }
+  running = true;
+  const btn = document.getElementById('btn-run');
+  btn.textContent = '⏸ 일시정지';
+  btn.className   = 'btn btn-pause span2';
+  animId = requestAnimationFrame(animate);
+}
+
+function stopRun() {
+  running = false;
+  if (animId) cancelAnimationFrame(animId);
+  const btn = document.getElementById('btn-run');
+  btn.textContent = '▶ 실행';
+  btn.className   = 'btn btn-run span2';
+}
+
+function resetParams() {
+  stopRun();
+  p = 0; q = 0; iteration = 0;
+  costHistory = []; prevCost = null;
+  document.getElementById('warning').style.display = 'none';
+  render();
+}
+
+function clearAll() {
+  stopRun();
+  points = []; p = 0; q = 0; iteration = 0;
+  costHistory = []; prevCost = null; showOpt = false;
+  document.getElementById('warning').style.display = 'none';
+  document.getElementById('btn-optimal').textContent = '★ 최적해 표시';
+  render();
+}
+
+// ══════════════════════════════════════════════════════
+//  Sample Data
+// ══════════════════════════════════════════════════════
+function addSampleData() {
+  stopRun();
+  // True line: y = 1.5x − 1 + noise
+  const trueP = 1.5, trueQ = -1;
+  const xs = [-5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5];
+  const noise = [0.4, -0.6, 0.3, -0.5, 0.8, -0.3, 0.6, -0.4, 0.7, -0.2, 0.5];
+  points = xs.map((x, i) => ({ x, y: trueP * x + trueQ + noise[i] }));
+  p = 0; q = 0; iteration = 0;
+  costHistory = []; prevCost = null; showOpt = false;
+  document.getElementById('btn-optimal').textContent = '★ 최적해 표시';
+  render();
+}
+
+// ══════════════════════════════════════════════════════
+//  Event Listeners
+// ══════════════════════════════════════════════════════
+canvas.addEventListener('click', e => {
+  const m = mouseMath(e);
+  points.push(m);
+  if (showOpt && points.length >= 2) computeOptimal();
+  render();
+});
+
+canvas.addEventListener('contextmenu', e => {
+  e.preventDefault();
+  if (points.length > 0) {
+    points.pop();
+    if (showOpt && points.length >= 2) computeOptimal();
+    render();
+  }
+});
+
+document.getElementById('btn-run').addEventListener('click', () =>
+  running ? stopRun() : startRun());
+
+document.getElementById('btn-step').addEventListener('click', () => {
+  if (points.length < 2) { alert('점을 2개 이상 찍어주세요!'); return; }
+  stopRun(); gradientStep(); render();
+});
+
+document.getElementById('btn-reset').addEventListener('click', resetParams);
+document.getElementById('btn-clear').addEventListener('click', clearAll);
+document.getElementById('btn-sample').addEventListener('click', addSampleData);
+
+document.getElementById('btn-optimal').addEventListener('click', () => {
+  if (points.length < 2) { alert('점을 2개 이상 찍어주세요!'); return; }
+  showOpt = !showOpt;
+  if (showOpt) computeOptimal();
+  document.getElementById('btn-optimal').textContent =
+    showOpt ? '★ 최적해 숨기기' : '★ 최적해 표시';
+  render();
+});
+
+document.getElementById('sl-alpha').addEventListener('input', function () {
+  alpha = Math.pow(10, parseFloat(this.value));
+  document.getElementById('alpha-disp').textContent = alpha.toFixed(4);
+});
+
+document.getElementById('sl-speed').addEventListener('input', function () {
+  spf = parseInt(this.value);
+  document.getElementById('speed-disp').textContent = spf;
+});
+
+// ══════════════════════════════════════════════════════
+//  Init
+// ══════════════════════════════════════════════════════
+render();
+</script>
+</body>
+</html>
